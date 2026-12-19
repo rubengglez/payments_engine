@@ -1,6 +1,5 @@
 use std::fmt;
 
-/// Identifies a deposit or withdrawal. Globally unique across clients.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TxId(pub u32);
 

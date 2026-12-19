@@ -1,25 +1,21 @@
 use std::{
-    fs::File,
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use payments_engine::{
-    application::{AppState, process_transactions},
-    domain::{account::Account, ports::output::account_writer::AccountWriter},
+    application::process_transactions::process_transactions,
     infrastructure::ports::{
-        input::csv_input::CsvTransactions,
+        input::csv_transaction_collection::CsvTransactionCollection,
         output::{
-            in_memory_account_repository::InMemoryAccountRepository,
-            in_memory_dispute_repository::InMemoryDisputeRepository,
-            in_memory_transaction_repository::InMemoryTransactionRepository,
-            stdio_account_writer::write_accounts_to,
+            in_memory_ledger_repository::InMemoryLedgerRepository,
+            stderr_skipped_row_reporter::StderrSkippedRowReporter,
+            stdio_account_writer::StdioAccountWriter,
         },
     },
 };
 
-/// A cloneable byte buffer, so the test can keep a handle to what the writer wrote.
 #[derive(Clone, Default)]
 struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
 
@@ -33,33 +29,25 @@ impl Write for SharedBuffer {
     }
 }
 
-/// Test double for the stdout writer: same formatting, but into a buffer the test can read.
-struct BufferWriter(SharedBuffer);
-
-impl AccountWriter for BufferWriter {
-    fn write_accounts(&mut self, accounts: &[Account]) -> io::Result<()> {
-        write_accounts_to(&mut self.0, accounts)
-    }
-}
-
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name)
 }
 
-/// Runs the full pipeline on a fixture and returns the CSV output.
 fn run_fixture(name: &str) -> String {
-    let input = Box::new(CsvTransactions::new(File::open(fixture(name)).unwrap()));
-    let mut state = AppState::new(
-        InMemoryAccountRepository::default(),
-        InMemoryTransactionRepository::default(),
-        InMemoryDisputeRepository::default(),
-    );
+    let input = Box::new(CsvTransactionCollection::new(fixture(name)).unwrap());
+    let mut ledgers = InMemoryLedgerRepository::default();
 
     let buffer = SharedBuffer::default();
-    let mut writer = BufferWriter(buffer.clone());
-    process_transactions(&mut state, input, &mut writer).unwrap();
+    let mut writer = StdioAccountWriter::new(buffer.clone());
+    process_transactions(
+        &mut ledgers,
+        input,
+        &mut writer,
+        &mut StderrSkippedRowReporter,
+    )
+    .unwrap();
 
     String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap()
 }
@@ -69,18 +57,15 @@ fn expected(name: &str) -> String {
 }
 
 #[test]
-fn spec_example_produces_expected_balances() {
+fn should_produce_expected_balances_for_the_spec_example() {
     let output = run_fixture("spec_example.csv");
 
     assert_eq!(output, expected("spec_example.expected.csv"));
-    // Client 2 withdraws 3.0 with only 2.0 available, so that row is rejected.
 }
 
 #[test]
-fn disputes_chargebacks_and_rejections_produce_expected_balances() {
+fn should_produce_expected_balances_for_disputes_chargebacks_and_rejections() {
     let output = run_fixture("disputes.csv");
 
     assert_eq!(output, expected("disputes.expected.csv"));
-    // Skipped: dispute on a withdrawal, insufficient withdrawal, deposit on a locked account,
-    // and a zero-amount deposit.
 }

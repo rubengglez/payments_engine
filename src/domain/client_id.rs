@@ -1,6 +1,5 @@
 use std::fmt;
 
-/// Identifies a client. Each client owns exactly one asset account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClientId(pub u16);
 

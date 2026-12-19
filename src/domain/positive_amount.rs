@@ -1,19 +1,21 @@
-use crate::domain::{error::TransactionError, money::Money};
+use crate::domain::amount::{Amount, AmountError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PositiveAmount(Money);
+pub struct PositiveAmount(Amount);
 
 impl PositiveAmount {
-    pub fn new(money: Money) -> Result<Self, TransactionError> {
-        if money.is_positive() {
-            Ok(Self(money))
+    pub fn new(amount: Amount) -> Result<Self, AmountError> {
+        if amount.is_positive() {
+            Ok(Self(amount))
         } else {
-            Err(TransactionError::NonPositiveAmount)
+            Err(AmountError::NotPositive)
         }
     }
+}
 
-    pub fn value(self) -> Money {
-        self.0
+impl From<PositiveAmount> for Amount {
+    fn from(amount: PositiveAmount) -> Self {
+        amount.0
     }
 }
 
@@ -22,21 +24,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_strictly_positive_amounts() {
-        let one_unit: Money = "0.0001".parse().unwrap();
+    fn should_accept_strictly_positive_amounts() {
+        let one_unit: Amount = "0.0001".parse().unwrap();
         let amount = PositiveAmount::new(one_unit).unwrap();
-        assert_eq!(amount.value(), one_unit);
+        assert_eq!(Amount::from(amount), one_unit);
     }
 
     #[test]
-    fn rejects_zero_and_negative_amounts() {
+    fn should_reject_zero_and_negative_amounts() {
         assert_eq!(
-            PositiveAmount::new(Money::ZERO),
-            Err(TransactionError::NonPositiveAmount)
+            PositiveAmount::new(Amount::ZERO),
+            Err(AmountError::NotPositive)
         );
         assert_eq!(
             PositiveAmount::new("-0.0001".parse().unwrap()),
-            Err(TransactionError::NonPositiveAmount)
+            Err(AmountError::NotPositive)
         );
     }
 }

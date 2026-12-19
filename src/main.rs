@@ -1,13 +1,12 @@
-use std::{env, fs::File, process};
+use std::{env, process};
 
 use payments_engine::{
-    application::{AppState, process_transactions},
+    application::process_transactions::process_transactions,
     infrastructure::ports::{
-        input::csv_input::CsvTransactions,
+        input::csv_transaction_collection::CsvTransactionCollection,
         output::{
-            in_memory_account_repository::InMemoryAccountRepository,
-            in_memory_dispute_repository::InMemoryDisputeRepository,
-            in_memory_transaction_repository::InMemoryTransactionRepository,
+            in_memory_ledger_repository::InMemoryLedgerRepository,
+            stderr_skipped_row_reporter::StderrSkippedRowReporter,
             stdio_account_writer::StdioAccountWriter,
         },
     },
@@ -19,25 +18,18 @@ fn main() {
         process::exit(2);
     };
 
-    let file = match File::open(&path) {
-        Ok(file) => file,
+    let input = match CsvTransactionCollection::new(&path) {
+        Ok(input) => Box::new(input),
         Err(error) => {
-            eprintln!("error: cannot open {path}: {error}");
+            eprintln!("error: {error}");
             process::exit(1);
         }
     };
+    let mut output = StdioAccountWriter::stdout();
+    let mut reporter = StderrSkippedRowReporter;
+    let mut ledgers = InMemoryLedgerRepository::default();
 
-    let input = Box::new(CsvTransactions::new(file));
-    let mut output = StdioAccountWriter;
-    let mut state = AppState::new(
-        InMemoryAccountRepository::default(),
-        InMemoryTransactionRepository::default(),
-        InMemoryDisputeRepository::default(),
-    );
-
-    let result = process_transactions(&mut state, input, &mut output);
-
-    if let Err(error) = result {
+    if let Err(error) = process_transactions(&mut ledgers, input, &mut output, &mut reporter) {
         eprintln!("error: {error}");
         process::exit(1);
     }

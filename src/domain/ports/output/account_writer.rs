@@ -1,8 +1,11 @@
-use std::io;
+use thiserror::Error;
 
 use crate::domain::account::Account;
 
-/// Output port: receives the final state of every account.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("failed to write accounts: {0}")]
+pub struct AccountWriterError(pub String);
+
 pub trait AccountWriter {
-    fn write_accounts(&mut self, accounts: &[Account]) -> io::Result<()>;
+    fn write_accounts(&mut self, accounts: &[Account]) -> Result<(), AccountWriterError>;
 }

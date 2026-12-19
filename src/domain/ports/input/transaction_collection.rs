@@ -1,15 +1,13 @@
-use std::io;
-
 use thiserror::Error;
 
 use crate::domain::command::Command;
 
-#[derive(Debug, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum TransactionReadError {
     #[error("malformed transaction: {0}")]
     Malformed(String),
     #[error("failed to read transactions: {0}")]
-    Read(#[source] io::Error),
+    Read(String),
 }
 
 pub trait TransactionCollection {
